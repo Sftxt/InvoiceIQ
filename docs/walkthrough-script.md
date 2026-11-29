@@ -1,7 +1,7 @@
 INVOICEIQ AI-POWERED DOCUMENT INTELLIGENCE SYSTEM Written Application
 Walkthrough for the Interviewer
 
-Submission note This document is provided as a written walkthrough in
+Submission note This document is provided as a written walkthrough in 
 place of a recorded video demonstration. It explains the implemented
 application, its main workflows, the technology choices, and the
 limitations that remain. The descriptions below should be read alongside
