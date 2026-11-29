@@ -1,0 +1,55 @@
+[
+  {
+    "id": "synthetic-001",
+    "text": "Invoice Number: INV-SYN-001\nInvoice Date: 2026-11-01\nSupplier: Synthetic Office Ltd\nCustomer: Northstar Demo Ltd\nCurrency: USD\nSubtotal: 100.00\nTax: 10.00\nTotal: 110.00\nOffice chair 2 40.00 80.00\nPrinter ink 1 20.00 20.00",
+    "ground_truth": {
+      "invoice_number": "INV-SYN-001",
+      "invoice_date": "2026-11-01",
+      "supplier_name": "Synthetic Office Ltd",
+      "customer_name": "Northstar Demo Ltd",
+      "currency": "USD",
+      "subtotal": "100.00",
+      "tax": "10.00",
+      "total": "110.00",
+      "line_items": [
+        {"description": "Office chair", "quantity": "2", "unit_price": "40.00", "amount": "80.00"},
+        {"description": "Printer ink", "quantity": "1", "unit_price": "20.00", "amount": "20.00"}
+      ]
+    }
+  },
+  {
+    "id": "synthetic-002",
+    "text": "Invoice No: INV-SYN-002\nDate: 2026-11-12\nVendor: Blue Harbor Analytics\nBill To: Example Retail Co\nCurrency: EUR\nSub Total: 250.00\nVAT: 50.00\nGrand Total: 300.00\nConsulting 3 50.00 150.00\nSupport 2 50.00 100.00",
+    "ground_truth": {
+      "invoice_number": "INV-SYN-002",
+      "invoice_date": "2026-11-12",
+      "supplier_name": "Blue Harbor Analytics",
+      "customer_name": "Example Retail Co",
+      "currency": "EUR",
+      "subtotal": "250.00",
+      "tax": "50.00",
+      "total": "300.00",
+      "line_items": [
+        {"description": "Consulting", "quantity": "3", "unit_price": "50.00", "amount": "150.00"},
+        {"description": "Support", "quantity": "2", "unit_price": "50.00", "amount": "100.00"}
+      ]
+    }
+  },
+  {
+    "id": "synthetic-003",
+    "text": "Invoice #: INV-SYN-003\nInvoice Date: 2026-11-29\nFrom: Greenfield Labs\nBill To: Training Centre BD\nCurrency: BDT\nSubtotal: 5000.00\nTax: 500.00\nAmount Due: 5500.00\nTraining session 1 5000.00 5000.00",
+    "ground_truth": {
+      "invoice_number": "INV-SYN-003",
+      "invoice_date": "2026-11-29",
+      "supplier_name": "Greenfield Labs",
+      "customer_name": "Training Centre BD",
+      "currency": "BDT",
+      "subtotal": "5000.00",
+      "tax": "500.00",
+      "total": "5500.00",
+      "line_items": [
+        {"description": "Training session", "quantity": "1", "unit_price": "5000.00", "amount": "5000.00"}
+      ]
+    }
+  }
+]

@@ -1,0 +1,33 @@
+from functools import lru_cache
+
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.config import get_settings
+
+
+def create_database_engine(database_url: str) -> Engine:
+    engine_options: dict[str, object] = {"pool_pre_ping": True}
+    if database_url.startswith("sqlite"):
+        engine_options["connect_args"] = {"check_same_thread": False}
+    return create_engine(database_url, **engine_options)
+
+
+@lru_cache
+def get_engine() -> Engine:
+    database_url = get_settings().database_url
+    if not database_url:
+        raise RuntimeError("DATABASE_URL is not configured")
+    return create_database_engine(database_url)
+
+
+def get_db():
+    session_factory = sessionmaker(bind=get_engine(), autoflush=False, autocommit=False)
+    with session_factory() as session:
+        yield session
+
+
+def check_database_connection() -> bool:
+    with get_engine().connect() as connection:
+        connection.execute(text("SELECT 1"))
+    return True
