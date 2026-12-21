@@ -34,7 +34,13 @@ class ExtractedInvoice:
 
 
 def _decode_csv_bytes(content: bytes) -> str:
-    for encoding in ("utf-8-sig", "utf-16", "cp1252", "latin-1"):
+    if content.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return content.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
+
+    for encoding in ("utf-8-sig", "cp1252", "latin-1"):
         try:
             text = content.decode(encoding)
             if "\x00" not in text:

@@ -65,7 +65,7 @@ def test_xls_workbook_is_extracted(tmp_path: Path) -> None:
     assert invoice.total == 75
 
 
-@pytest.mark.parametrize("encoding", ["utf-8-sig", "cp1252"])
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "cp1252"])
 def test_csv_encodings_are_extracted(tmp_path: Path, encoding: str) -> None:
     path = tmp_path / "invoice.csv"
     text = "Invoice Number,INV-CSV-1\nInvoice Date,2026-11-27\nSupplier,CSV Café Ltd\nCurrency,GBP\nTotal,125.50\nDescription,Quantity,Unit Price,Amount\nHosting,1,125.50,125.50\n"
@@ -78,6 +78,8 @@ def test_csv_encodings_are_extracted(tmp_path: Path, encoding: str) -> None:
     assert invoice.supplier_name == "CSV Café Ltd"
     assert invoice.currency == "GBP"
     assert invoice.total == 125.5
+    assert len(invoice.line_items) == 1
+    assert invoice.line_items[0]["description"] == "Hosting"
 
 
 def test_multipage_tiff_is_sent_to_ocr(tmp_path: Path, monkeypatch) -> None:
