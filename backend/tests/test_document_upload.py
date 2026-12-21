@@ -189,3 +189,88 @@ def test_rejects_mismatched_file_contents(tmp_path: Path, monkeypatch) -> None:
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_rejects_oversized_upload_before_storage(tmp_path: Path, monkeypatch) -> None:
+    class OversizedSettings:
+        max_upload_size_bytes = 10
+        upload_directory = tmp_path
+        app_env = "development"
+
+    monkeypatch.setattr(invoice_routes, "get_settings", lambda: OversizedSettings())
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id="upload-user",
+        email="upload@example.com",
+        password_hash="unused",
+        role="reviewer",
+        is_active=True,
+    )
+
+    try:
+        response = TestClient(app).post(
+            "/api/invoices/upload",
+            files={"file": ("invoice.pdf", b"%PDF-" + b"x" * 20, "application/pdf")},
+        )
+        assert response.status_code == 413
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_database_commit_failure_deletes_uploaded_object(tmp_path: Path, monkeypatch) -> None:
+    deleted = []
+
+    class FakeStorage:
+        def upload(self, content: bytes, suffix: str, content_type: str) -> tuple[str, str]:
+            del content_type
+            return f"supabase://invoice-documents/test-object{suffix}", "test-object"
+
+        def delete(self, reference: str) -> None:
+            deleted.append(reference)
+
+        def download(self, reference: str) -> bytes:
+            del reference
+            return b"%PDF-1.7"
+
+    class FakeDB:
+        def add(self, value) -> None:
+            del value
+
+        def commit(self) -> None:
+            raise RuntimeError("database commit failed")
+
+        def refresh(self, value) -> None:
+            del value
+
+        def rollback(self) -> None:
+            return None
+
+    import pymupdf
+
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    page.insert_text((72, 72), "Invoice")
+    pdf_bytes = pdf.tobytes()
+    pdf.close()
+
+    def override_db():
+        yield FakeDB()
+
+    monkeypatch.setattr(invoice_routes, "get_document_storage", lambda settings: FakeStorage())
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id="upload-user",
+        email="upload@example.com",
+        password_hash="unused",
+        role="reviewer",
+        is_active=True,
+    )
+
+    try:
+        response = TestClient(app, raise_server_exceptions=False).post(
+            "/api/invoices/upload",
+            files={"file": ("invoice.pdf", pdf_bytes, "application/pdf")},
+        )
+        assert response.status_code == 500
+        assert deleted == ["supabase://invoice-documents/test-object.pdf"]
+    finally:
+        app.dependency_overrides.clear()

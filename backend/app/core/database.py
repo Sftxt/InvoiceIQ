@@ -7,6 +7,7 @@ from app.core.config import get_settings
 
 
 def create_database_engine(database_url: str) -> Engine:
+    database_url = normalize_database_url(database_url)
     engine_options: dict[str, object] = {"pool_pre_ping": True}
     if database_url.startswith("sqlite"):
         engine_options["connect_args"] = {"check_same_thread": False}
@@ -18,6 +19,19 @@ def create_database_engine(database_url: str) -> Engine:
             "pool_recycle": settings.database_pool_recycle_seconds,
         })
     return create_engine(database_url, **engine_options)
+
+
+def normalize_database_url(database_url: str) -> str:
+    url = database_url.strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    if url.startswith("postgresql+psycopg://"):
+        if "sslmode=" not in url:
+            separator = "&" if "?" in url else "?"
+            url = f"{url}{separator}sslmode=require"
+    return url
 
 
 @lru_cache

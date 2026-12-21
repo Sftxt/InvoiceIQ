@@ -24,6 +24,10 @@ if settings.is_production:
         raise RuntimeError("JWT_SECRET_KEY must contain at least 32 characters in production")
     if "*" in settings.cors_origins:
         raise RuntimeError("Wildcard CORS origins are not allowed in production")
+    if not settings.database_url:
+        raise RuntimeError("DATABASE_URL must be configured in production")
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise RuntimeError("Supabase credentials must be configured in production")
 
 app = FastAPI(
     title="InvoiceIQ API",

@@ -122,6 +122,31 @@ EXTRACTION_API_KEY=
 
 Set `VITE_API_BASE_URL` only when the frontend and API are hosted on different origins. For same-origin Docker deployment, leave it empty. When configuring a separate API origin, also add the exact frontend HTTPS origin to `FRONTEND_ORIGINS`.
 
+## Supabase cloud configuration
+
+Production PostgreSQL and private document storage are configured through environment variables:
+
+```dotenv
+APP_ENV=production
+DATABASE_URL=postgresql://postgres.PROJECT_REF:PASSWORD@HOST:5432/postgres?sslmode=require
+SUPABASE_URL=https://PROJECT_REF.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+SUPABASE_STORAGE_BUCKET=invoice-documents
+JWT_SECRET_KEY=replace-with-a-long-random-secret
+FRONTEND_ORIGINS=https://app.example.com
+TRUSTED_HOSTS=api.example.com
+MAX_UPLOAD_SIZE_MB=10
+EXTRACTION_PROVIDER=gemini
+EXTRACTION_API_KEY=your-gemini-api-key
+EXTRACTION_MODEL=gemini-3.8-flash
+```
+
+Use the Supabase **Session Pooler** connection string for `DATABASE_URL`. InvoiceIQ normalizes PostgreSQL URLs to `postgresql+psycopg` and enables `sslmode=require` when it is absent. SQLite remains available for local development and tests.
+
+Create a private `invoice-documents` bucket in Supabase Storage. The service role key is used only by the FastAPI backend. Never place it in `VITE_*` variables or browser code. Uploaded objects use UUID-based keys, and the backend streams private downloads through authenticated ownership checks.
+
+For the Docker Compose migration service and backend, set `DATABASE_URL` to the Supabase pooler URL. The existing local PostgreSQL service remains available when `DATABASE_URL` is unset.
+
 ## Production startup with Docker
 
 ```powershell

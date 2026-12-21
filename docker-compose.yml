@@ -21,7 +21,10 @@ services:
       dockerfile: Dockerfile
     restart: "no"
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-invoiceiq}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-invoiceiq}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-invoiceiq}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-invoiceiq}}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-invoice-documents}
     depends_on:
       postgres:
         condition: service_healthy
@@ -34,7 +37,10 @@ services:
     restart: unless-stopped
     environment:
       APP_ENV: production
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-invoiceiq}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-invoiceiq}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-invoiceiq}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-invoiceiq}}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-invoice-documents}
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost}
       TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1}
       UPLOAD_DIR: /data/uploads

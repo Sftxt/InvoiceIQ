@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile, status
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 
 import pymupdf
 from PIL import Image
@@ -20,7 +21,9 @@ from app.schemas.document import DocumentUploadResponse
 from app.schemas.invoice import ExtractionMetadataSchema, InvoiceAuditEventSchema, InvoiceDataSchema, InvoiceUpdateSchema
 from pydantic import BaseModel, ConfigDict, Field
 from app.services.document_storage import (
-    safe_storage_path,
+    DocumentStorageError,
+    get_document_storage,
+    temporary_document,
     validate_content,
     validate_filename,
 )
@@ -28,6 +31,7 @@ from app.services.invoice_extraction import extract_invoice_with_llm
 from app.services.llm_extraction import create_provider
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
+logger = logging.getLogger(__name__)
 
 
 class InvoiceExtractionResponse(BaseModel):
@@ -74,17 +78,19 @@ async def upload_invoice(file: UploadFile = File(...), db: Session = Depends(get
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    storage_path, document_id = safe_storage_path(settings.upload_directory, suffix)
+    storage = get_document_storage(settings)
     try:
-        with storage_path.open("xb") as destination:
-            destination.write(content)
+        storage_reference, document_id = storage.upload(content, suffix, content_type)
+    except DocumentStorageError as exc:
+        raise HTTPException(status_code=502, detail="Document storage is unavailable") from exc
 
+    try:
         document = Document(
             id=document_id,
             original_filename=file.filename[:255],
             content_type=content_type,
             size_bytes=len(content),
-            storage_path=str(storage_path),
+            storage_path=storage_reference,
             status="processing",
         )
         invoice = Invoice(
@@ -106,7 +112,8 @@ async def upload_invoice(file: UploadFile = File(...), db: Session = Depends(get
 
         try:
             provider = create_provider(settings)
-            extracted = extract_invoice_with_llm(storage_path, provider)
+            with temporary_document(storage, storage_reference, suffix) as extraction_path:
+                extracted = extract_invoice_with_llm(extraction_path, provider)
             invoice.invoice_number = extracted.invoice_number
             invoice.invoice_date = extracted.invoice_date
             invoice.due_date = extracted.due_date
@@ -162,7 +169,11 @@ async def upload_invoice(file: UploadFile = File(...), db: Session = Depends(get
         db.refresh(document)
     except Exception:
         db.rollback()
-        storage_path.unlink(missing_ok=True)
+        if "storage_reference" in locals():
+            try:
+                storage.delete(storage_reference)
+            except Exception:
+                logger.exception("Failed to clean uploaded document after database failure")
         raise
 
     return DocumentUploadResponse(
@@ -432,7 +443,7 @@ def approve_invoice(
 
 
 @router.get("/{invoice_id}/document")
-def get_invoice_document(invoice_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> FileResponse:
+def get_invoice_document(invoice_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)) -> Response:
     invoice = _get_owned_invoice(db, invoice_id, current_user)
     if invoice is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found")
@@ -441,11 +452,14 @@ def get_invoice_document(invoice_id: str, db: Session = Depends(get_db), current
     if document is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice document not found")
 
-    path = Path(document.storage_path)
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored document file not found")
+    try:
+        content = get_document_storage(get_settings()).download(document.storage_path)
+    except DocumentStorageError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored document file not found") from exc
 
-    return FileResponse(path=path, filename=document.original_filename, media_type=document.content_type)
+    filename = document.original_filename.replace('"', "").replace("\r", "").replace("\n", "")
+    headers = {"Content-Disposition": f'inline; filename="{filename}"'}
+    return Response(content=content, media_type=document.content_type, headers=headers)
 
 
 @router.get("/{invoice_id}/document/preview")
@@ -463,29 +477,32 @@ def get_invoice_document_preview(
     if document is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice document not found")
 
-    path = Path(document.storage_path)
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored document file not found")
+    suffix = Path(document.original_filename).suffix.lower()
+    try:
+        storage = get_document_storage(get_settings())
+        with temporary_document(storage, document.storage_path, suffix) as path:
+            content = path.read_bytes()
+            if suffix in {".png", ".jpg", ".jpeg"}:
+                return Response(content=content, media_type=document.content_type)
 
-    if path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
-        return Response(content=path.read_bytes(), media_type=document.content_type)
+            if suffix in {".tif", ".tiff"}:
+                with Image.open(path) as image:
+                    image.seek(0)
+                    output = BytesIO()
+                    image.convert("RGB").save(output, format="PNG")
+                return Response(content=output.getvalue(), media_type="image/png")
 
-    if path.suffix.lower() in {".tif", ".tiff"}:
-        with Image.open(path) as image:
-            image.seek(0)
-            output = BytesIO()
-            image.convert("RGB").save(output, format="PNG")
-        return Response(content=output.getvalue(), media_type="image/png")
+            if suffix != ".pdf":
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Preview is unsupported for this document type")
 
-    if path.suffix.lower() != ".pdf":
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Preview is unsupported for this document type")
-
-    with pymupdf.open(path) as pdf:
-        page_index = max(0, page - 1)
-        if page_index >= len(pdf):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF page not found")
-        pixmap = pdf[page_index].get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5), alpha=False)
-        image_bytes = pixmap.tobytes("png")
+            with pymupdf.open(path) as pdf:
+                page_index = max(0, page - 1)
+                if page_index >= len(pdf):
+                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF page not found")
+                pixmap = pdf[page_index].get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5), alpha=False)
+                image_bytes = pixmap.tobytes("png")
+    except DocumentStorageError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored document file not found") from exc
 
     return Response(content=image_bytes, media_type="image/png")
 
@@ -505,7 +522,10 @@ def process_invoice(invoice_id: str, db: Session = Depends(get_db), current_user
     try:
         settings = get_settings()
         provider = create_provider(settings)
-        extracted = extract_invoice_with_llm(Path(document.storage_path), provider)
+        suffix = Path(document.original_filename).suffix.lower()
+        storage = get_document_storage(settings)
+        with temporary_document(storage, document.storage_path, suffix) as extraction_path:
+            extracted = extract_invoice_with_llm(extraction_path, provider)
         invoice.invoice_number = extracted.invoice_number
         invoice.invoice_date = extracted.invoice_date
         invoice.due_date = extracted.due_date

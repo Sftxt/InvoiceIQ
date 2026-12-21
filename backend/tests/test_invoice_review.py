@@ -201,3 +201,85 @@ def test_document_endpoint_serves_uploaded_file(tmp_path) -> None:
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_image_preview_and_owned_document_download(tmp_path) -> None:
+    from PIL import Image
+    from io import BytesIO
+
+    client, engine = make_client(tmp_path)
+    image_output = BytesIO()
+    Image.new("RGB", (20, 20), "white").save(image_output, format="PNG")
+
+    try:
+        with Session(engine) as session:
+            document = Document(
+                id="image-document",
+                original_filename="invoice.png",
+                content_type="image/png",
+                size_bytes=len(image_output.getvalue()),
+                storage_path=str(tmp_path / "invoice.png"),
+                status="needs_review",
+            )
+            invoice = Invoice(
+                id="image-invoice",
+                status="needs_review",
+                source="upload",
+                document_id=document.id,
+                user_id=client.app.dependency_overrides[get_current_user]().id,
+            )
+            session.add(document)
+            session.add(invoice)
+            session.commit()
+
+        (tmp_path / "invoice.png").write_bytes(image_output.getvalue())
+
+        preview = client.get("/api/invoices/image-invoice/document/preview")
+        assert preview.status_code == 200
+        assert preview.headers["content-type"] == "image/png"
+        assert preview.content == image_output.getvalue()
+
+        download = client.get("/api/invoices/image-invoice/document")
+        assert download.status_code == 200
+        assert download.content == image_output.getvalue()
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+def test_document_download_rejects_another_users_invoice(tmp_path) -> None:
+    client, engine = make_client(tmp_path)
+    try:
+        with Session(engine) as session:
+            other_user = User(
+                email="other@example.com",
+                password_hash="unused",
+                role="reviewer",
+                is_active=True,
+            )
+            session.add(other_user)
+            session.flush()
+            document = Document(
+                id="private-document",
+                original_filename="private.pdf",
+                content_type="application/pdf",
+                size_bytes=4,
+                storage_path="/not/exposed/private.pdf",
+                status="needs_review",
+            )
+            invoice = Invoice(
+                id="private-invoice",
+                status="needs_review",
+                source="upload",
+                document_id=document.id,
+                user_id=other_user.id,
+            )
+            session.add(document)
+            session.add(invoice)
+            session.commit()
+
+        assert client.get("/api/invoices/private-invoice/document").status_code == 404
+        assert client.get("/api/invoices/private-invoice/document/preview").status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

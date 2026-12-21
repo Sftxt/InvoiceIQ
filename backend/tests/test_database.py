@@ -1,6 +1,6 @@
 from sqlalchemy import text
 
-from app.core.database import create_database_engine
+from app.core.database import create_database_engine, normalize_database_url
 
 
 def test_database_engine_executes_a_query() -> None:
@@ -11,3 +11,10 @@ def test_database_engine_executes_a_query() -> None:
         assert result == 1
     finally:
         engine.dispose()
+
+
+def test_supabase_pooler_url_uses_psycopg_and_ssl() -> None:
+    url = "postgresql://postgres.project:password@aws-0-region.pooler.supabase.com:5432/postgres"
+    normalized = normalize_database_url(url)
+    assert normalized.startswith("postgresql+psycopg://")
+    assert "sslmode=require" in normalized
