@@ -135,7 +135,8 @@ def test_native_gemini_extraction() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert str(request.url).startswith("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
-        assert request.url.params["key"] == "test-key"
+        assert request.headers["x-goog-api-key"] == "test-key"
+        assert "key" not in request.url.params
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": content}]}}]})
 
     provider = GeminiProvider(

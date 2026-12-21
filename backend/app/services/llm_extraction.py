@@ -158,8 +158,10 @@ class GeminiProvider:
             try:
                 response = client.post(
                     f"{self.base_url}/models/{self.model}:generateContent",
-                    params={"key": self.api_key},
-                    headers={"Content-Type": "application/json"},
+                    headers={
+                        "Content-Type": "application/json",
+                        "x-goog-api-key": self.api_key,
+                    },
                     json=payload,
                 )
             finally:
