@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+invoiceiq.db
+uploads
+.pytest_cache
+__pycache__
+**/__pycache__
+*.pyc
+.coverage
+tests
+evaluation
+

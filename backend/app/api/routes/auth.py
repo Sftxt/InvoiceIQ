@@ -37,7 +37,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> AuthRes
     try:
         token = create_access_token(user.id, user.role)
     except AuthenticationError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Authentication service unavailable") from exc
     return AuthResponse(access_token=token, user=_user_response(user))
 
 
@@ -51,7 +51,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse:
     try:
         token = create_access_token(user.id, user.role)
     except AuthenticationError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Authentication service unavailable") from exc
     return AuthResponse(access_token=token, user=_user_response(user))
 
 

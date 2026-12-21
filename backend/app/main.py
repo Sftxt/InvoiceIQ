@@ -2,6 +2,7 @@ import logging
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,13 +17,28 @@ settings = get_settings()
 configure_logging(settings.log_level)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="InvoiceIQ API", version="0.1.0")
+if settings.is_production:
+    if not settings.jwt_secret_key:
+        raise RuntimeError("JWT_SECRET_KEY must be configured in production")
+    if len(settings.jwt_secret_key) < 32:
+        raise RuntimeError("JWT_SECRET_KEY must contain at least 32 characters in production")
+    if "*" in settings.cors_origins:
+        raise RuntimeError("Wildcard CORS origins are not allowed in production")
+
+app = FastAPI(
+    title="InvoiceIQ API",
+    version="0.1.0",
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
+)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(health_router, prefix=settings.api_prefix)
@@ -38,7 +54,15 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     logger.warning("Validation failed %s", request.url.path)
-    return JSONResponse(status_code=422, content={"error": "Invalid request", "details": exc.errors(include_url=False)})
+    errors = [
+        {
+            "location": error["loc"],
+            "message": error["msg"],
+            "type": error["type"],
+        }
+        for error in exc.errors(include_url=False)
+    ]
+    return JSONResponse(status_code=422, content={"error": "Invalid request", "details": errors})
 
 
 @app.exception_handler(SQLAlchemyError)

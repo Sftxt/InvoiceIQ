@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/api"
     database_url: str = ""
     frontend_origins: str = "http://localhost:5173"
+    trusted_hosts: str = "localhost,127.0.0.1,testserver"
     upload_dir: str = "uploads"
     max_upload_size_mb: int = 10
     extraction_provider: str = "gemini"
@@ -22,6 +23,9 @@ class Settings(BaseSettings):
     jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 30
+    database_pool_size: int = 10
+    database_max_overflow: int = 20
+    database_pool_recycle_seconds: int = 1800
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_ROOT / ".env",
@@ -32,6 +36,14 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.frontend_origins.split(",") if origin.strip()]
+
+    @property
+    def allowed_hosts(self) -> list[str]:
+        return [host.strip() for host in self.trusted_hosts.split(",") if host.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() == "production"
 
     @property
     def upload_directory(self) -> Path:

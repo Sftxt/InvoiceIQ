@@ -93,6 +93,82 @@ JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
 
 Do not commit `backend/.env`, API keys, JWT secrets, or database/upload data.
 
+## Production setup
+
+Use the root `.env.example` as a deployment template. Never commit `.env` or real credentials.
+
+Required production values:
+
+- `POSTGRES_PASSWORD`: strong PostgreSQL password.
+- `JWT_SECRET_KEY`: random secret of at least 32 characters.
+- `FRONTEND_ORIGINS`: exact HTTPS browser origin(s), comma-separated.
+- `TRUSTED_HOSTS`: exact deployment host(s), comma-separated.
+- `POSTGRES_DB` and `POSTGRES_USER`: database name and role.
+
+Recommended PostgreSQL and application settings:
+
+```dotenv
+APP_ENV=production
+LOG_LEVEL=INFO
+MAX_UPLOAD_SIZE_MB=10
+JWT_ALGORITHM=HS256
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
+DATABASE_POOL_SIZE=10
+DATABASE_MAX_OVERFLOW=20
+DATABASE_POOL_RECYCLE_SECONDS=1800
+VITE_API_BASE_URL=
+EXTRACTION_API_KEY=
+```
+
+Set `VITE_API_BASE_URL` only when the frontend and API are hosted on different origins. For same-origin Docker deployment, leave it empty. When configuring a separate API origin, also add the exact frontend HTTPS origin to `FRONTEND_ORIGINS`.
+
+## Production startup with Docker
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env and set POSTGRES_PASSWORD and JWT_SECRET_KEY
+docker compose config
+docker compose up -d --build
+```
+
+The Compose stack starts PostgreSQL, runs Alembic migrations once, starts the FastAPI backend, and serves the React frontend through Nginx. PostgreSQL and uploaded documents are retained in Docker volumes. Check status and logs with:
+
+```powershell
+docker compose ps
+docker compose logs -f postgres migrate backend frontend
+```
+
+## CI/CD status
+
+GitHub Actions runs CI on pushes to `main` and on pull requests. The pipeline:
+
+- installs and tests the FastAPI backend;
+- upgrades a disposable SQLite database through every Alembic migration;
+- runs the complete pytest suite;
+- lints and builds the React/Vite frontend;
+- validates `docker-compose.yml`; and
+- builds both backend and frontend Docker images.
+
+The workflow is in [.github/workflows/ci.yml](.github/workflows/ci.yml). It does not publish images or deploy to a hosting provider. Add deployment separately after selecting a cloud target and configuring credentials as GitHub Actions secrets or an OIDC identity.
+
+## Database migrations
+
+Docker migration command:
+
+```powershell
+docker compose run --rm migrate
+```
+
+For a manually hosted PostgreSQL database:
+
+```powershell
+cd backend
+$env:DATABASE_URL="postgresql+psycopg://USER:PASSWORD@HOST:5432/DATABASE"
+python -m alembic upgrade head
+```
+
+Migrations are additive and do not delete existing data. Always review and back up the database before a migration in production.
+
 ## Gemini configuration
 
 Set:

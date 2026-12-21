@@ -10,6 +10,13 @@ def create_database_engine(database_url: str) -> Engine:
     engine_options: dict[str, object] = {"pool_pre_ping": True}
     if database_url.startswith("sqlite"):
         engine_options["connect_args"] = {"check_same_thread": False}
+    else:
+        settings = get_settings()
+        engine_options.update({
+            "pool_size": settings.database_pool_size,
+            "max_overflow": settings.database_max_overflow,
+            "pool_recycle": settings.database_pool_recycle_seconds,
+        })
     return create_engine(database_url, **engine_options)
 
 

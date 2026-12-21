@@ -1,3 +1,5 @@
+import { apiUrl } from './apiBase'
+
 export interface AuthUser {
   id: string
   email: string
@@ -44,7 +46,7 @@ async function parseAuthResponse(response: Response): Promise<AuthResponse> {
 }
 
 export async function login(email: string, password: string): Promise<AuthResponse> {
-  const response = await fetch('/api/auth/login', {
+  const response = await fetch(apiUrl('/api/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
@@ -53,7 +55,7 @@ export async function login(email: string, password: string): Promise<AuthRespon
 }
 
 export async function register(email: string, password: string): Promise<AuthResponse> {
-  const response = await fetch('/api/auth/register', {
+  const response = await fetch(apiUrl('/api/auth/register'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
@@ -62,7 +64,7 @@ export async function register(email: string, password: string): Promise<AuthRes
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
-  const response = await fetch('/api/auth/me', { headers: authHeaders() })
+  const response = await fetch(apiUrl('/api/auth/me'), { headers: authHeaders() })
   if (!response.ok) throw new Error('Session is no longer valid')
   return response.json()
 }

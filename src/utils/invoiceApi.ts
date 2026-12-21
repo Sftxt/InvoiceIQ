@@ -1,5 +1,6 @@
 import type { Invoice, InvoiceData, InvoiceStatus } from '../types/invoice'
 import { authHeaders } from './authApi'
+import { apiUrl } from './apiBase'
 
 interface ApiInvoiceResponse {
   id: string
@@ -100,24 +101,24 @@ async function parseResponse(response: Response) {
 }
 
 export async function listApiInvoices(): Promise<Invoice[]> {
-  const body = await parseResponse(await fetch('/api/invoices?page=1&page_size=100', { headers: authHeaders() })) as ApiListResponse
+  const body = await parseResponse(await fetch(apiUrl('/api/invoices?page=1&page_size=100'), { headers: authHeaders() })) as ApiListResponse
   return body.items.map(mapApiInvoice)
 }
 
 export async function getApiInvoice(id: string): Promise<Invoice> {
-  const body = await parseResponse(await fetch(`/api/invoices/${id}`, { headers: authHeaders() })) as ApiInvoiceResponse
+  const body = await parseResponse(await fetch(apiUrl(`/api/invoices/${id}`), { headers: authHeaders() })) as ApiInvoiceResponse
   return mapApiInvoice(body)
 }
 
 export async function uploadApiInvoice(file: File): Promise<Invoice> {
   const form = new FormData()
   form.append('file', file)
-  const upload = await parseResponse(await fetch('/api/invoices/upload', { method: 'POST', headers: authHeaders(), body: form })) as { document_id: string }
+  const upload = await parseResponse(await fetch(apiUrl('/api/invoices/upload'), { method: 'POST', headers: authHeaders(), body: form })) as { document_id: string }
   return getApiInvoice(upload.document_id)
 }
 
 export async function updateApiInvoice(id: string, data: InvoiceData, correctedFields: string[]): Promise<Invoice> {
-  const body = await parseResponse(await fetch(`/api/invoices/${id}`, {
+  const body = await parseResponse(await fetch(apiUrl(`/api/invoices/${id}`), {
     method: 'PATCH',
     headers: authHeaders(true),
     body: JSON.stringify({ data, corrected_fields: correctedFields }),
@@ -126,19 +127,19 @@ export async function updateApiInvoice(id: string, data: InvoiceData, correctedF
 }
 
 export async function getApiInvoiceDocumentPreview(id: string, page = 1): Promise<Blob> {
-  const response = await fetch(`/api/invoices/${id}/document/preview?page=${page}`, { headers: authHeaders() })
+  const response = await fetch(apiUrl(`/api/invoices/${id}/document/preview?page=${page}`), { headers: authHeaders() })
   if (!response.ok) throw new Error('Could not load invoice document preview')
   return response.blob()
 }
 
 export async function getApiInvoiceDocument(id: string): Promise<Blob> {
-  const response = await fetch(`/api/invoices/${id}/document`, { headers: authHeaders() })
+  const response = await fetch(apiUrl(`/api/invoices/${id}/document`), { headers: authHeaders() })
   if (!response.ok) throw new Error('Could not load invoice document')
   return response.blob()
 }
 
 export async function approveApiInvoice(id: string, data: InvoiceData, correctedFields: string[]): Promise<Invoice> {
-  const body = await parseResponse(await fetch(`/api/invoices/${id}/approve`, {
+  const body = await parseResponse(await fetch(apiUrl(`/api/invoices/${id}/approve`), {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify({ data, corrected_fields: correctedFields }),
