@@ -2,14 +2,17 @@ import json
 
 import httpx
 import pytest
+from types import SimpleNamespace
 
 from app.services.llm_extraction import (
     LLMAuthenticationError,
+    LLMExtractionError,
     LLMRateLimitError,
     LLMResponseError,
     LLMTimeoutError,
     GeminiProvider,
     OpenAICompatibleProvider,
+    create_provider,
     extract_with_provider,
 )
 
@@ -163,3 +166,95 @@ def test_empty_text_does_not_call_provider() -> None:
         extract_with_provider(provider, "   ")
 
     assert provider.called is False
+
+
+def test_gemini_http_status_is_logged(caplog) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"error": {"message": "private provider details"}})
+
+    provider = GeminiProvider(
+        "test-key",
+        "gemini-2.5-flash",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    with pytest.raises(LLMExtractionError):
+        provider.extract("Invoice text")
+
+    assert "Gemini provider returned HTTP 503" in caplog.text
+    assert "test-key" not in caplog.text
+    assert "private provider details" not in caplog.text
+    assert "Invoice text" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("gemini_response", "expected_message"),
+    [
+        (
+            httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": "not-json"}]}}]},
+            ),
+            "Gemini provider returned malformed or invalid JSON",
+        ),
+        (
+            httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {"content": {"parts": [{"text": '{"currency": "NOPE", "total": -1}'}]}}
+                    ]
+                },
+            ),
+            "Gemini provider response failed invoice validation",
+        ),
+    ],
+)
+def test_gemini_response_failures_are_logged_safely(
+    gemini_response: httpx.Response,
+    expected_message: str,
+    caplog,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return gemini_response
+
+    provider = GeminiProvider(
+        "test-key",
+        "gemini-2.5-flash",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    with pytest.raises(LLMResponseError):
+        provider.extract("Invoice text")
+
+    assert expected_message in caplog.text
+    assert "test-key" not in caplog.text
+    assert "Invoice text" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("api_key", "model", "expected_message"),
+    [
+        ("", "gemini-2.5-flash", "extraction_api_key is not configured"),
+        ("test-key", "", "extraction_model is not configured"),
+    ],
+)
+def test_missing_gemini_configuration_logs_warning(
+    api_key: str,
+    model: str,
+    expected_message: str,
+    caplog,
+) -> None:
+    settings = SimpleNamespace(
+        extraction_provider="gemini",
+        extraction_api_key=api_key,
+        extraction_model=model,
+        extraction_base_url="https://generativelanguage.googleapis.com/v1beta",
+        extraction_timeout_seconds=30,
+    )
+
+    provider = create_provider(settings)
+
+    assert provider is None
+    assert "Gemini provider is disabled" in caplog.text
+    assert expected_message in caplog.text

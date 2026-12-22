@@ -1,4 +1,5 @@
 import csv
+import logging
 import re
 from dataclasses import dataclass, field
 from io import BytesIO, StringIO
@@ -7,6 +8,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from app.schemas.invoice import InvoiceDataSchema
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -312,5 +315,10 @@ def extract_invoice_with_llm(path: Path, provider=None) -> ExtractedInvoice:
     except Exception as exc:
         extracted.llm_used = False
         extracted.llm_error = f"{type(exc).__name__}: {exc}"
+        logger.error(
+            "LLM invoice extraction failed with %s: %s",
+            type(exc).__name__,
+            str(exc),
+        )
 
     return extracted

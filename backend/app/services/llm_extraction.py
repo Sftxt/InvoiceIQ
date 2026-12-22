@@ -1,4 +1,5 @@
 import json
+import logging
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -7,6 +8,8 @@ from pydantic import ValidationError
 
 from app.schemas.invoice import InvoiceDataSchema
 from app.services.extraction_prompt import build_extraction_prompt
+
+logger = logging.getLogger(__name__)
 
 
 class LLMExtractionError(Exception):
@@ -93,10 +96,16 @@ class OpenAICompatibleProvider:
             raise LLMExtractionError(f"LLM network request failed: {exc}") from exc
 
         if response.status_code == 401:
+            logger.warning("OpenAI-compatible provider returned HTTP 401")
             raise LLMAuthenticationError("LLM authentication failed")
         if response.status_code == 429:
+            logger.warning("OpenAI-compatible provider returned HTTP 429")
             raise LLMRateLimitError("LLM rate limit exceeded")
         if response.status_code >= 400:
+            logger.warning(
+                "OpenAI-compatible provider returned HTTP %s",
+                response.status_code,
+            )
             raise LLMExtractionError(f"LLM provider returned HTTP {response.status_code}")
 
         try:
@@ -104,6 +113,9 @@ class OpenAICompatibleProvider:
             content = response_json["choices"][0]["message"]["content"]
             parsed = json.loads(content)
         except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
+            logger.warning(
+                "OpenAI-compatible provider returned malformed or invalid JSON"
+            )
             raise LLMResponseError("LLM returned malformed or invalid JSON") from exc
 
         confidence: dict[str, float] = {}
@@ -119,6 +131,9 @@ class OpenAICompatibleProvider:
         try:
             invoice = InvoiceDataSchema.model_validate(parsed)
         except ValidationError as exc:
+            logger.warning(
+                "OpenAI-compatible provider response failed invoice validation"
+            )
             raise LLMResponseError("LLM response failed invoice validation") from exc
 
         return LLMExtractionResult(invoice=invoice, confidence=confidence, provider="openai-compatible")
@@ -173,10 +188,19 @@ class GeminiProvider:
             raise LLMExtractionError(f"LLM network request failed: {exc}") from exc
 
         if response.status_code in {401, 403}:
+            logger.warning(
+                "Gemini provider returned HTTP %s",
+                response.status_code,
+            )
             raise LLMAuthenticationError("LLM authentication failed")
         if response.status_code == 429:
+            logger.warning("Gemini provider returned HTTP 429")
             raise LLMRateLimitError("LLM rate limit exceeded")
         if response.status_code >= 400:
+            logger.warning(
+                "Gemini provider returned HTTP %s",
+                response.status_code,
+            )
             raise LLMExtractionError(f"LLM provider returned HTTP {response.status_code}")
 
         try:
@@ -184,6 +208,7 @@ class GeminiProvider:
             content = response_json["candidates"][0]["content"]["parts"][0]["text"]
             parsed = json.loads(content)
         except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
+            logger.warning("Gemini provider returned malformed or invalid JSON")
             raise LLMResponseError("LLM returned malformed or invalid JSON") from exc
 
         confidence: dict[str, float] = {}
@@ -199,6 +224,7 @@ class GeminiProvider:
         try:
             invoice = InvoiceDataSchema.model_validate(parsed)
         except ValidationError as exc:
+            logger.warning("Gemini provider response failed invoice validation")
             raise LLMResponseError("LLM response failed invoice validation") from exc
 
         return LLMExtractionResult(invoice=invoice, confidence=confidence, provider="gemini")
@@ -223,6 +249,12 @@ def create_provider(settings) -> InvoiceLLMProvider | None:
         timeout_seconds = getattr(settings, "extraction_timeout_seconds", 30.0)
         if provider_name == "gemini":
             base_url = getattr(settings, "extraction_base_url", "https://generativelanguage.googleapis.com/v1beta")
+            if not api_key:
+                logger.warning("Gemini provider is disabled: extraction_api_key is not configured")
+                return None
+            if not model:
+                logger.warning("Gemini provider is disabled: extraction_model is not configured")
+                return None
             return GeminiProvider(
                 api_key=api_key,
                 model=model,
@@ -230,11 +262,26 @@ def create_provider(settings) -> InvoiceLLMProvider | None:
                 timeout_seconds=timeout_seconds,
             )
 
+        if not api_key:
+            logger.warning(
+                "OpenAI-compatible provider is disabled: extraction_api_key is not configured"
+            )
+            return None
+        if not model:
+            logger.warning(
+                "OpenAI-compatible provider is disabled: extraction_model is not configured"
+            )
+            return None
         return OpenAICompatibleProvider(
             api_key=api_key,
             model=model,
             base_url=getattr(settings, "extraction_base_url", "https://api.openai.com/v1"),
             timeout_seconds=timeout_seconds,
         )
-    except LLMExtractionError:
+    except LLMExtractionError as exc:
+        logger.warning(
+            "LLM provider %s could not be initialized: %s",
+            provider_name,
+            str(exc),
+        )
         return None

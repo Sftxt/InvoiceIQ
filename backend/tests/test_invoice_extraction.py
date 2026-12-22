@@ -84,6 +84,22 @@ def test_llm_failure_preserves_phase5_fallback(monkeypatch, tmp_path) -> None:
     assert "LLMTimeoutError" in (result.llm_error or "")
 
 
+def test_llm_failure_is_logged_without_changing_fallback(monkeypatch, tmp_path, caplog) -> None:
+    text = "Invoice Number: INV-LOGGED\nTotal: 50.00 USD"
+    monkeypatch.setattr("app.services.invoice_extraction._extract_text", lambda _path: text)
+
+    class FailingProvider:
+        def extract(self, raw_text: str):
+            raise RuntimeError("Gemini diagnostic message")
+
+    result = extract_invoice_with_llm(tmp_path / "invoice.pdf", FailingProvider())
+
+    assert result.invoice_number == "INV-LOGGED"
+    assert result.total == Decimal("50.00")
+    assert result.llm_used is False
+    assert "RuntimeError: Gemini diagnostic message" in caplog.text
+
+
 def test_missing_fields_remain_none(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr("app.services.invoice_extraction._extract_text", lambda _path: "Receipt")
 
