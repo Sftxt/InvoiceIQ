@@ -35,17 +35,22 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        if connection.dialect.name == "postgresql":
-            connection.execute(
-                text(
-                    "SELECT pg_advisory_xact_lock("
-                    "hashtext('invoiceiq-alembic-migrations')"
-                    ")"
+        with connection.begin():
+            if connection.dialect.name == "postgresql":
+                connection.execute(
+                    text(
+                        "SELECT pg_advisory_xact_lock("
+                        "hashtext('invoiceiq-alembic-migrations')"
+                        ")"
+                    )
                 )
+            context.configure(
+                connection=connection,
+                target_metadata=target_metadata,
+                transaction_per_migration=False,
             )
-        context.configure(connection=connection, target_metadata=target_metadata)
-        with context.begin_transaction():
-            context.run_migrations()
+            with context.begin_transaction():
+                context.run_migrations()
 
 
 if context.is_offline_mode():
