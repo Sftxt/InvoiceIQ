@@ -9,6 +9,7 @@ import { InvoiceHistory } from './pages/InvoiceHistory'
 import { InvoiceReview } from './pages/InvoiceReview'
 import { UploadInvoice } from './pages/UploadInvoice'
 import { Login } from './pages/Login'
+import { Settings } from './pages/Settings'
 
 function DefaultReviewRoute() {
   const { invoices } = useInvoices()
@@ -35,6 +36,7 @@ function AppRoutes() {
         <Route path="/review" element={<DefaultReviewRoute />} />
         <Route path="/invoices/:invoiceId" element={<InvoiceReview />} />
         <Route path="/history" element={<InvoiceHistory />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

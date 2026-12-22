@@ -101,6 +101,7 @@ Approval validation additionally requires:
 - Currency
 - Total
 
+
 ## AI-assisted coding disclosure
 
 GitHub Copilot and Pylance-assisted tools were used to help inspect code, implement features, repair issues, and generate documentation. Human review was used for source edits, test commands, migrations, browser verification, and final repository checks.

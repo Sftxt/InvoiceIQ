@@ -63,7 +63,7 @@ export function UploadInvoice() {
       <PageHeading title="Upload invoice" subtitle="Add a document to create a review record." />
       <div className="upload-layout">
         <section className="panel">
-          <div className="panel-header"><div><h2>Invoice document</h2><p>PDF, PNG, JPG, TIFF, XLSX, XLS, or CSV · Local/demo workflow</p></div></div>
+          <div className="panel-header"><div><h2>Invoice document</h2><p>PDF, PNG, JPG, TIFF, XLSX, XLS, or CSV</p></div></div>
           <div className="panel-body">
             {createdInvoice ? (
               <div className="success-callout" role="status"><CheckCircle2 />
@@ -94,10 +94,14 @@ export function UploadInvoice() {
           </div>
         </section>
         <aside className="panel">
-          <div className="panel-header"><h2>Demo mode</h2></div>
+          <div className="panel-header"><h2>Upload guidance</h2></div>
           <div className="panel-body upload-side-note">
-            <strong>Backend extraction is connected.</strong> Uploaded PDFs and images are processed by the configured OCR/LLM workflow and opened as editable review records.
-            <p style={{ marginTop: 14 }}>Changes to invoice fields and statuses are saved in this browser. Uploaded document previews are temporary and do not persist after refresh.</p>
+            <strong>Documents are processed securely.</strong> Uploaded files are sent through the configured OCR and extraction workflow.
+            <div className="upload-tips">
+              <span className="upload-tip"><CheckCircle2 /> Use a clear, complete document for the best extraction.</span>
+              <span className="upload-tip"><CheckCircle2 /> Review missing or low-confidence fields before approval.</span>
+              <span className="upload-tip"><CheckCircle2 /> Supported files are stored and managed through the InvoiceIQ API.</span>
+            </div>
           </div>
         </aside>
       </div>
